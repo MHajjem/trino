@@ -76,6 +76,36 @@ final class AlluxioBlob
         doExternalRead(position + bytesRead, buffer, offset + bytesRead, bufferLength - bytesRead);
     }
 
+    @Override
+    public int readTail(byte[] buffer, int offset, int bufferLength)
+            throws IOException
+    {
+        checkFromIndexSize(offset, bufferLength, buffer.length);
+        if (bufferLength == 0) {
+            return 0;
+        }
+        if (bufferLength > helper.pageSize()) {
+            // Tails larger than a cache page (e.g. whole-file reads of ORC files below the
+            // tiny-stripe threshold) are served through the page cache as a positioned read
+            // anchored at the reported length, so the pages are populated and reused.
+            return Blob.super.readTail(buffer, offset, bufferLength);
+        }
+        // Tail bytes are cached under a separate (file, length)-scoped identifier so the lookup
+        // is independent of the blob's reported length — which may not match the storage object.
+        int cached = helper.doTailCacheRead(buffer, offset, bufferLength);
+        if (cached == bufferLength) {
+            return cached;
+        }
+        int read = delegate.readTail(buffer, offset, bufferLength);
+        statistics.recordExternalRead(read);
+        if (read == bufferLength) {
+            // A short read means the storage object holds fewer bytes than the reported length;
+            // skip caching so a lookup scoped to (key, length) never sees a partial entry.
+            helper.putTailCache(buffer, offset, read);
+        }
+        return read;
+    }
+
     private void doExternalRead(long position, byte[] buffer, int offset, int bufferLength)
             throws IOException
     {

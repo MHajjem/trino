@@ -13,7 +13,6 @@
  */
 package io.trino.plugin.iceberg.cache;
 
-import io.trino.filesystem.Location;
 import io.trino.filesystem.TrinoInputFile;
 import io.trino.filesystem.cache.CacheKeyProvider;
 import io.trino.spi.cache.CacheKey;
@@ -31,14 +30,10 @@ public class IcebergCacheKeyProvider
             // Needed to avoid caching files from FileHiveMetastore on coordinator during tests
             return Optional.empty();
         }
-        // Iceberg data and metadata files are immutable
-        return Optional.of(CacheKey.of(path));
-    }
-
-    @Override
-    public Optional<CacheKey> getCacheKeyPrefix(Location location)
-    {
-        // must match the identity component produced by getCacheKey
-        return Optional.of(CacheKey.of(location.path()));
+        // Use the full location (scheme + authority + path) so that two files with the same path
+        // in different buckets/accounts do not collide on the same cache key.
+        // Iceberg data and metadata files are immutable, so the location is a stable identifier.
+        // Entries are invalidated by the default full-location key prefix.
+        return Optional.of(CacheKey.of(inputFile.location().toString()));
     }
 }
