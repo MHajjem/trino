@@ -17,10 +17,9 @@ import io.airlift.slice.SliceInput;
 import io.airlift.slice.SliceOutput;
 import jakarta.annotation.Nullable;
 
-import static io.trino.spi.block.EncoderUtil.decodeNullBitsScalar;
-import static io.trino.spi.block.EncoderUtil.encodeNullsAsBitsScalar;
-import static io.trino.spi.block.EncoderUtil.retrieveNullBits;
-import static java.lang.System.arraycopy;
+import static io.trino.spi.block.Bitmap.isSet;
+import static io.trino.spi.block.EncoderUtil.decodeValidityAsLongs;
+import static io.trino.spi.block.EncoderUtil.encodeValidityAsLongs;
 import static java.util.Objects.checkFromIndexSize;
 
 public class LongArrayBlockEncoding
@@ -49,16 +48,16 @@ public class LongArrayBlockEncoding
 
         int rawOffset = longArrayBlock.getRawValuesOffset();
         @Nullable
-        boolean[] isNull = longArrayBlock.getRawValueIsNull();
+        long[] valueIsValid = longArrayBlock.getRawValueIsValid();
         long[] rawValues = longArrayBlock.getRawValues();
 
-        encodeNullsAsBitsScalar(sliceOutput, isNull, rawOffset, positionCount);
+        encodeValidityAsLongs(sliceOutput, valueIsValid, rawOffset, positionCount);
 
-        if (isNull == null) {
+        if (valueIsValid == null) {
             sliceOutput.writeLongs(rawValues, rawOffset, positionCount);
         }
         else {
-            compactLongsWithNullsScalar(sliceOutput, rawValues, isNull, rawOffset, positionCount);
+            compactLongsWithNulls(sliceOutput, rawValues, valueIsValid, rawOffset, positionCount);
         }
     }
 
@@ -67,66 +66,43 @@ public class LongArrayBlockEncoding
     {
         int positionCount = sliceInput.readInt();
 
-        byte[] valueIsNullPacked = retrieveNullBits(sliceInput, positionCount);
-        if (valueIsNullPacked == null) {
+        long[] valueIsValid = decodeValidityAsLongs(sliceInput, positionCount);
+        if (valueIsValid == null) {
             long[] values = new long[positionCount];
             sliceInput.readLongs(values);
             return new LongArrayBlock(0, positionCount, null, values);
         }
 
-        boolean[] valueIsNull = decodeNullBitsScalar(valueIsNullPacked, positionCount);
-        return expandLongsWithNullsScalar(sliceInput, positionCount, valueIsNullPacked, valueIsNull);
+        return expandLongsWithNulls(sliceInput, positionCount, valueIsValid);
     }
 
-    static void compactLongsWithNullsScalar(SliceOutput sliceOutput, long[] values, boolean[] isNull, int offset, int length)
+    static void compactLongsWithNulls(SliceOutput sliceOutput, long[] values, long[] valueIsValid, int offset, int length)
     {
         checkFromIndexSize(offset, length, values.length);
-        checkFromIndexSize(offset, length, isNull.length);
         long[] compacted = new long[length];
         int compactedIndex = 0;
-        for (int i = 0; i < length; i++) {
-            compacted[compactedIndex] = values[i + offset];
-            compactedIndex += isNull[i + offset] ? 0 : 1;
+        for (int position = 0; position < length; position++) {
+            if (isSet(valueIsValid, offset, position)) {
+                compacted[compactedIndex++] = values[position + offset];
+            }
         }
         sliceOutput.writeInt(compactedIndex);
         sliceOutput.writeLongs(compacted, 0, compactedIndex);
     }
 
-    static LongArrayBlock expandLongsWithNullsScalar(SliceInput sliceInput, int positionCount, byte[] valueIsNullPacked, boolean[] valueIsNull)
+    static LongArrayBlock expandLongsWithNulls(SliceInput sliceInput, int positionCount, long[] valueIsValid)
     {
-        if (valueIsNull.length != positionCount) {
-            throw new IllegalArgumentException("valueIsNull length must match positionCount");
-        }
         long[] values = new long[positionCount];
         int nonNullPositionCount = sliceInput.readInt();
-        sliceInput.readLongs(values, 0, nonNullPositionCount);
-        int position = nonNullPositionCount - 1;
+        long[] compacted = new long[nonNullPositionCount];
+        sliceInput.readLongs(compacted);
 
-        // Handle Last (positionCount % 8) values
-        for (int i = positionCount - 1; i >= (positionCount & ~0b111) && position >= 0; i--) {
-            values[i] = values[position];
-            if (!valueIsNull[i]) {
-                position--;
+        int compactedIndex = 0;
+        for (int position = 0; position < positionCount; position++) {
+            if (isSet(valueIsValid, 0, position)) {
+                values[position] = compacted[compactedIndex++];
             }
         }
-
-        // Handle the remaining positions.
-        for (int i = (positionCount & ~0b111) - 8; i >= 0 && position >= 0; i -= 8) {
-            byte packed = valueIsNullPacked[i >>> 3];
-            if (packed == 0) { // Only values
-                arraycopy(values, position - 7, values, i, 8);
-                position -= 8;
-            }
-            else if (packed != -1) { // At least one non-null
-                for (int j = i + 7; j >= i && position >= 0; j--) {
-                    values[j] = values[position];
-                    if (!valueIsNull[j]) {
-                        position--;
-                    }
-                }
-            }
-            // Do nothing if there are only nulls
-        }
-        return new LongArrayBlock(0, positionCount, valueIsNull, values);
+        return new LongArrayBlock(0, positionCount, valueIsValid, values);
     }
 }

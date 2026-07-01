@@ -13,10 +13,18 @@
  */
 package io.trino.spi.block;
 
+import io.airlift.slice.DynamicSliceOutput;
+import io.airlift.slice.Slices;
 import io.trino.spi.type.Type;
+import org.junit.jupiter.api.Test;
 
 import java.util.Random;
 
+import static io.trino.spi.block.Bitmap.compactBitmap;
+import static io.trino.spi.block.Bitmap.hasUnsetBit;
+import static io.trino.spi.block.LongArrayBlockEncoding.compactLongsWithNulls;
+import static io.trino.spi.block.LongArrayBlockEncoding.expandLongsWithNulls;
+import static io.trino.spi.block.TestEncoderUtil.assertBlockEquals;
 import static io.trino.spi.type.BigintType.BIGINT;
 
 final class TestLongArrayBlockEncoding
@@ -38,5 +46,49 @@ final class TestLongArrayBlockEncoding
     protected Long randomValue(Random random)
     {
         return random.nextLong();
+    }
+
+    @Test
+    void testCompressAndExpandLongsWithValidity()
+    {
+        for (int length : TestEncoderUtil.getTestLengths()) {
+            for (int offset : TestEncoderUtil.getTestOffsets()) {
+                long[] values = randomLongs(offset + length);
+                for (long[] validity : TestEncoderUtil.getValidityArrays(offset + length)) {
+                    if (!hasUnsetBit(validity, offset, length)) {
+                        continue;
+                    }
+                    long[] compactedValidity = compactBitmap(validity, offset, length);
+                    byte[] compactedValues = compactLongs(values, validity, offset, length);
+                    LongArrayBlock actualBlock = expandLongsWithNulls(Slices.wrappedBuffer(compactedValues).getInput(), length, compactedValidity);
+                    LongArrayBlock expectedBlock = new LongArrayBlock(0, length, compactedValidity, copyValues(values, offset, length));
+                    assertBlockEquals(BIGINT, actualBlock, expectedBlock);
+                }
+            }
+        }
+    }
+
+    private static byte[] compactLongs(long[] values, long[] validity, int offset, int length)
+    {
+        DynamicSliceOutput out = new DynamicSliceOutput(length * (Long.BYTES + 4));
+        compactLongsWithNulls(out, values, validity, offset, length);
+        return out.slice().getBytes();
+    }
+
+    private static long[] copyValues(long[] values, int offset, int length)
+    {
+        long[] copy = new long[length];
+        System.arraycopy(values, offset, copy, 0, length);
+        return copy;
+    }
+
+    private static long[] randomLongs(int length)
+    {
+        long[] values = new long[length];
+        Random random = new Random(42);
+        for (int i = 0; i < length; i++) {
+            values[i] = random.nextLong();
+        }
+        return values;
     }
 }
