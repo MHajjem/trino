@@ -14,8 +14,6 @@
 package io.trino.metadata;
 
 import com.google.inject.Inject;
-import io.trino.simd.BlockEncodingSimdSupport;
-import io.trino.simd.BlockEncodingSimdSupport.SimdSupport;
 import io.trino.spi.block.ArrayBlockEncoding;
 import io.trino.spi.block.Block;
 import io.trino.spi.block.BlockEncoding;
@@ -36,15 +34,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static io.trino.simd.SimdCapability.COMPRESS_BYTE;
-import static io.trino.simd.SimdCapability.COMPRESS_INT;
-import static io.trino.simd.SimdCapability.COMPRESS_LONG;
-import static io.trino.simd.SimdCapability.COMPRESS_SHORT;
-import static io.trino.simd.SimdCapability.EXPAND_BYTE;
-import static io.trino.simd.SimdCapability.EXPAND_INT;
-import static io.trino.simd.SimdCapability.EXPAND_LONG;
-import static io.trino.simd.SimdCapability.EXPAND_SHORT;
-import static io.trino.simd.SimdCapability.NULL_BIT_PACKING;
 import static java.util.Objects.requireNonNull;
 
 public final class BlockEncodingManager
@@ -55,22 +44,21 @@ public final class BlockEncodingManager
     private final Map<Class<? extends Block>, BlockEncoding> blockEncodingNamesByClass = new ConcurrentHashMap<>();
 
     @Inject
-    public BlockEncodingManager(BlockEncodingSimdSupport blockEncodingSimdSupport)
+    public BlockEncodingManager()
     {
         // add the built-in BlockEncodings
-        SimdSupport simdSupport = blockEncodingSimdSupport.getSimdSupport();
-        addBlockEncoding(new VariableWidthBlockEncoding(simdSupport.supports(NULL_BIT_PACKING)));
-        addBlockEncoding(new ByteArrayBlockEncoding(simdSupport.supports(NULL_BIT_PACKING), simdSupport.supports(COMPRESS_BYTE), simdSupport.supports(EXPAND_BYTE)));
-        addBlockEncoding(new ShortArrayBlockEncoding(simdSupport.supports(NULL_BIT_PACKING), simdSupport.supports(COMPRESS_SHORT), simdSupport.supports(EXPAND_SHORT)));
-        addBlockEncoding(new IntArrayBlockEncoding(simdSupport.supports(NULL_BIT_PACKING), simdSupport.supports(COMPRESS_INT), simdSupport.supports(EXPAND_INT)));
-        addBlockEncoding(new LongArrayBlockEncoding(simdSupport.supports(NULL_BIT_PACKING), simdSupport.supports(COMPRESS_LONG), simdSupport.supports(EXPAND_LONG)));
-        addBlockEncoding(new Fixed12BlockEncoding(simdSupport.supports(NULL_BIT_PACKING)));
-        addBlockEncoding(new Int128ArrayBlockEncoding(simdSupport.supports(NULL_BIT_PACKING)));
-        addBlockEncoding(new VariantBlockEncoding(simdSupport.supports(NULL_BIT_PACKING)));
+        addBlockEncoding(new VariableWidthBlockEncoding());
+        addBlockEncoding(new ByteArrayBlockEncoding());
+        addBlockEncoding(new ShortArrayBlockEncoding());
+        addBlockEncoding(new IntArrayBlockEncoding());
+        addBlockEncoding(new LongArrayBlockEncoding());
+        addBlockEncoding(new Fixed12BlockEncoding());
+        addBlockEncoding(new Int128ArrayBlockEncoding());
+        addBlockEncoding(new VariantBlockEncoding());
         addBlockEncoding(new DictionaryBlockEncoding());
-        addBlockEncoding(new ArrayBlockEncoding(simdSupport.supports(NULL_BIT_PACKING)));
-        addBlockEncoding(new MapBlockEncoding(simdSupport.supports(NULL_BIT_PACKING)));
-        addBlockEncoding(new RowBlockEncoding(simdSupport.supports(NULL_BIT_PACKING)));
+        addBlockEncoding(new ArrayBlockEncoding());
+        addBlockEncoding(new MapBlockEncoding());
+        addBlockEncoding(new RowBlockEncoding());
         addBlockEncoding(new RunLengthBlockEncoding());
     }
 

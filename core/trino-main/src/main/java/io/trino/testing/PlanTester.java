@@ -149,7 +149,6 @@ import io.trino.server.security.HeaderAuthenticatorConfig;
 import io.trino.server.security.HeaderAuthenticatorManager;
 import io.trino.server.security.PasswordAuthenticatorConfig;
 import io.trino.server.security.PasswordAuthenticatorManager;
-import io.trino.simd.BlockEncodingSimdSupport;
 import io.trino.spi.NodeVersion;
 import io.trino.spi.PageIndexerFactory;
 import io.trino.spi.PageSorter;
@@ -293,7 +292,7 @@ import static java.util.concurrent.Executors.newScheduledThreadPool;
 public class PlanTester
         implements Closeable
 {
-    public static final BlockEncodingManager TESTING_BLOCK_ENCODING_MANAGER = new BlockEncodingManager(new BlockEncodingSimdSupport(true));
+    public static final BlockEncodingManager TESTING_BLOCK_ENCODING_MANAGER = new BlockEncodingManager();
 
     static {
         Logging logging = Logging.initialize();

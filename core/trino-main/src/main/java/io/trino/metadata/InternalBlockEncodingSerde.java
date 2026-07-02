@@ -17,7 +17,6 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.inject.Inject;
 import io.airlift.slice.SliceInput;
 import io.airlift.slice.SliceOutput;
-import io.trino.simd.BlockEncodingSimdSupport;
 import io.trino.spi.block.Block;
 import io.trino.spi.block.BlockEncoding;
 import io.trino.spi.block.BlockEncodingSerde;
@@ -36,7 +35,7 @@ import static java.util.Objects.requireNonNull;
 public final class InternalBlockEncodingSerde
         implements BlockEncodingSerde
 {
-    public static final BlockEncodingSerde TESTING_BLOCK_ENCODING_SERDE = new InternalBlockEncodingSerde(new BlockEncodingManager(new BlockEncodingSimdSupport(true)), TESTING_TYPE_MANAGER);
+    public static final BlockEncodingSerde TESTING_BLOCK_ENCODING_SERDE = new InternalBlockEncodingSerde(new BlockEncodingManager(), TESTING_TYPE_MANAGER);
 
     private final Function<String, BlockEncoding> nameToEncoding; // for deserialization
     private final Function<Class<? extends Block>, BlockEncoding> blockToEncoding; // for serialization
