@@ -21,6 +21,7 @@ import io.trino.spi.type.Type;
 
 import java.util.function.Predicate;
 
+import static io.trino.spi.block.Bitmap.isSet;
 import static java.lang.Math.max;
 import static java.util.Objects.requireNonNull;
 
@@ -67,6 +68,20 @@ final class ReaderUtils
         return result;
     }
 
+    public static byte[] unpackByteNulls(byte[] values, long[] valueIsValid, int positionCount)
+    {
+        byte[] result = new byte[positionCount];
+
+        int position = 0;
+        for (int i = 0; i < positionCount; i++) {
+            result[i] = values[position];
+            if (isSet(valueIsValid, 0, i)) {
+                position++;
+            }
+        }
+        return result;
+    }
+
     public static short[] unpackShortNulls(short[] values, boolean[] isNull)
     {
         short[] result = new short[isNull.length];
@@ -75,6 +90,20 @@ final class ReaderUtils
         for (int i = 0; i < isNull.length; i++) {
             result[i] = values[position];
             if (!isNull[i]) {
+                position++;
+            }
+        }
+        return result;
+    }
+
+    public static short[] unpackShortNulls(short[] values, long[] valueIsValid, int positionCount)
+    {
+        short[] result = new short[positionCount];
+
+        int position = 0;
+        for (int i = 0; i < positionCount; i++) {
+            result[i] = values[position];
+            if (isSet(valueIsValid, 0, i)) {
                 position++;
             }
         }
@@ -95,6 +124,20 @@ final class ReaderUtils
         return result;
     }
 
+    public static int[] unpackIntNulls(int[] values, long[] valueIsValid, int positionCount)
+    {
+        int[] result = new int[positionCount];
+
+        int position = 0;
+        for (int i = 0; i < positionCount; i++) {
+            result[i] = values[position];
+            if (isSet(valueIsValid, 0, i)) {
+                position++;
+            }
+        }
+        return result;
+    }
+
     public static long[] unpackLongNulls(long[] values, boolean[] isNull)
     {
         long[] result = new long[isNull.length];
@@ -103,6 +146,20 @@ final class ReaderUtils
         for (int i = 0; i < isNull.length; i++) {
             result[i] = values[position];
             if (!isNull[i]) {
+                position++;
+            }
+        }
+        return result;
+    }
+
+    public static long[] unpackLongNulls(long[] values, long[] valueIsValid, int positionCount)
+    {
+        long[] result = new long[positionCount];
+
+        int position = 0;
+        for (int i = 0; i < positionCount; i++) {
+            result[i] = values[position];
+            if (isSet(valueIsValid, 0, i)) {
                 position++;
             }
         }
@@ -126,6 +183,23 @@ final class ReaderUtils
         return result;
     }
 
+    public static long[] unpackInt128Nulls(long[] values, long[] valueIsValid, int positionCount)
+    {
+        long[] result = new long[positionCount * 2];
+
+        int position = 0;
+        int outputPosition = 0;
+        for (int i = 0; i < positionCount; i++) {
+            result[outputPosition] = values[position];
+            result[outputPosition + 1] = values[position + 1];
+            if (isSet(valueIsValid, 0, i)) {
+                position += 2;
+            }
+            outputPosition += 2;
+        }
+        return result;
+    }
+
     public static void unpackLengthNulls(int[] values, boolean[] isNull, int nonNullCount)
     {
         int nullSuppressedPosition = nonNullCount - 1;
@@ -136,6 +210,20 @@ final class ReaderUtils
             else {
                 values[outputPosition] = values[nullSuppressedPosition];
                 nullSuppressedPosition--;
+            }
+        }
+    }
+
+    public static void unpackLengthNulls(int[] values, long[] valueIsValid, int positionCount, int nonNullCount)
+    {
+        int nullSuppressedPosition = nonNullCount - 1;
+        for (int outputPosition = positionCount - 1; outputPosition >= 0; outputPosition--) {
+            if (isSet(valueIsValid, 0, outputPosition)) {
+                values[outputPosition] = values[nullSuppressedPosition];
+                nullSuppressedPosition--;
+            }
+            else {
+                values[outputPosition] = 0;
             }
         }
     }
@@ -182,6 +270,42 @@ final class ReaderUtils
             else {
                 dictionaryIds[position] = nullSuppressedPosition;
                 nullSuppressedPosition++;
+            }
+        }
+        return DictionaryBlock.create(positionCount, fieldBlock, dictionaryIds);
+    }
+
+    static Block toNotNullSupressedBlock(int positionCount, long[] rowIsValid, Block fieldBlock)
+    {
+        requireNonNull(rowIsValid, "rowIsValid is null");
+        requireNonNull(fieldBlock, "fieldBlock is null");
+
+        // find an existing position in the block that is null
+        int nullIndex = -1;
+        if (fieldBlock.mayHaveNull()) {
+            for (int position = 0; position < fieldBlock.getPositionCount(); position++) {
+                if (fieldBlock.isNull(position)) {
+                    nullIndex = position;
+                    break;
+                }
+            }
+        }
+        // if there are no null positions, append a null to the end of the block
+        if (nullIndex == -1) {
+            nullIndex = fieldBlock.getPositionCount();
+            fieldBlock = fieldBlock.copyWithAppendedNull();
+        }
+
+        // create a dictionary that maps null positions to the null index
+        int[] dictionaryIds = new int[positionCount];
+        int nullSuppressedPosition = 0;
+        for (int position = 0; position < positionCount; position++) {
+            if (isSet(rowIsValid, 0, position)) {
+                dictionaryIds[position] = nullSuppressedPosition;
+                nullSuppressedPosition++;
+            }
+            else {
+                dictionaryIds[position] = nullIndex;
             }
         }
         return DictionaryBlock.create(positionCount, fieldBlock, dictionaryIds);
