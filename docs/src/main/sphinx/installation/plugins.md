@@ -252,6 +252,9 @@ included in the build and release process and the resulting the binary packages.
 * - password-authenticators
   - Password authentication
   - {download_gh}`password-authenticators`
+* - phoenix5
+  - [](/connector/phoenix)
+  - {download_gh}`phoenix5`
 * - pinot
   - [](/connector/pinot)
   - {download_gh}`pinot`
